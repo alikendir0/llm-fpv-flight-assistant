@@ -1,9 +1,22 @@
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 
 
-def build_app(dispatcher) -> FastAPI:
-    """Build the websocket API around a dispatcher (injected for testability)."""
-    app = FastAPI(title="flight-safety")
+def build_app(dispatcher, on_startup=None) -> FastAPI:
+    """Build the websocket API around a dispatcher (injected for testability).
+
+    on_startup: optional zero-arg coroutine function awaited once when the
+    server's event loop starts — used to connect the MAVSDK bridge inside the
+    serving loop (MAVSDK gRPC objects bind to the loop that creates them).
+    """
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        if on_startup is not None:
+            await on_startup()
+        yield
+
+    app = FastAPI(title="flight-safety", lifespan=lifespan)
 
     @app.websocket("/ws")
     async def ws(socket: WebSocket) -> None:
