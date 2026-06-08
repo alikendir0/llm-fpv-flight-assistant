@@ -1,6 +1,7 @@
 import asyncio
 from mavsdk import System
 from mavsdk.action import OrbitYawBehavior
+from mavsdk.offboard import VelocityBodyYawspeed
 from flight_safety.models import Telemetry
 
 
@@ -99,10 +100,21 @@ class FlightBridge:
         await self._drone.action.land()
 
     async def takeover(self) -> None:
-        await self._drone.action.hold()  # park in HOLD; assistant now drives
+        """Enter OFFBOARD so velocity setpoints drive the vehicle (assistant or human-via-GCS)."""
+        await self._drone.offboard.set_velocity_body(VelocityBodyYawspeed(0.0, 0.0, 0.0, 0.0))
+        await self._drone.offboard.start()
+
+    async def set_velocity_body(self, forward: float, right: float,
+                                down: float, yaw_rate: float) -> None:
+        await self._drone.offboard.set_velocity_body(
+            VelocityBodyYawspeed(forward, right, down, yaw_rate))
 
     async def handback(self) -> None:
-        # Return control to the human pilot: switch to a manual-ish mode.
+        """Leave OFFBOARD and park in HOLD (safe autonomous state)."""
+        try:
+            await self._drone.offboard.stop()
+        except Exception:
+            pass  # not in offboard -> ignore
         await self._drone.action.hold()
 
     async def close(self) -> None:
