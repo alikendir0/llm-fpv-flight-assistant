@@ -1,5 +1,9 @@
+import math
+import time
+
 from pydantic import ValidationError
 from flight_safety.config import Limits
+from flight_safety.geofence import inside_geofence, project_latlon
 from flight_safety.models import (
     parse_command, GotoCommand, OrbitCommand, ArmTakeoffCommand,
 )
@@ -13,6 +17,13 @@ class Dispatcher:
         self._bridge = bridge
         self._limits = limits
         self._geofence = geofence
+        self._offboard = False
+        self._setpoint = (0.0, 0.0, 0.0, 0.0)
+        self._setpoint_ts = 0.0
+        self._tlm_cache = None  # type: ignore
+        self._stream_task = None
+        self._clock = time.monotonic
+        self._stale_s = 0.5
 
     async def handle(self, raw: dict) -> dict:
         try:
@@ -54,6 +65,33 @@ class Dispatcher:
             await self._bridge.takeover()
         elif cmd.verb == "handback":
             await self._bridge.handback()
+
+    def manual_setpoint(self, forward: float, right: float,
+                        down: float, yaw_rate: float) -> None:
+        """Validate + store a manual velocity setpoint (no-op unless OFFBOARD)."""
+        if not self._offboard:
+            return
+        lim = self._limits
+        # clamp horizontal magnitude, vertical, yaw-rate
+        horiz = math.hypot(forward, right)
+        if horiz > lim.max_speed_ms and horiz > 0:
+            scale = lim.max_speed_ms / horiz
+            forward, right = forward * scale, right * scale
+        down = max(-lim.max_speed_ms, min(lim.max_speed_ms, down))
+        yaw_rate = max(-lim.max_yaw_rate_dps, min(lim.max_yaw_rate_dps, yaw_rate))
+        # geofence brake: if projected position would be outside, zero horizontal
+        t = self._tlm_cache
+        if t is not None and self._geofence:
+            plat, plon = project_latlon(t.lat, t.lon, t.yaw, forward, right, dt=1.0)
+            if not inside_geofence(plat, plon, self._geofence):
+                forward, right = 0.0, 0.0
+        self._setpoint = (forward, right, down, yaw_rate)
+        self._setpoint_ts = self._clock()
+
+    def _effective_setpoint(self, now: float) -> tuple[float, float, float, float]:
+        if now - self._setpoint_ts > self._stale_s:
+            return (0.0, 0.0, 0.0, 0.0)
+        return self._setpoint
 
     async def abort(self) -> None:
         """Immediate safe state: hand control back to the human / hold."""
