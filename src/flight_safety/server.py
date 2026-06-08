@@ -4,12 +4,11 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 
 
-def build_app(dispatcher, on_startup=None) -> FastAPI:
+def build_app(dispatcher, on_startup=None, telemetry_interval_s: float = 0.5) -> FastAPI:
     """Build the websocket API around a dispatcher (injected for testability).
 
-    on_startup: optional zero-arg coroutine function awaited once when the
-    server's event loop starts — used to connect the MAVSDK bridge inside the
-    serving loop (MAVSDK gRPC objects bind to the loop that creates them).
+    on_startup: optional zero-arg coroutine awaited once when the event loop starts.
+    telemetry_interval_s: period of the server->client telemetry push stream.
     """
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -26,9 +25,19 @@ def build_app(dispatcher, on_startup=None) -> FastAPI:
         current: asyncio.Task | None = None
 
         async def send(payload: dict) -> None:
-            # Serialize all sends; the command task and the read loop both send.
             async with send_lock:
                 await socket.send_json(payload)
+
+        async def push_loop() -> None:
+            # Sleep BEFORE the first emit so a fast request/reply still arrives
+            # first (keeps the existing request/reply tests deterministic).
+            while True:
+                await asyncio.sleep(telemetry_interval_s)
+                try:
+                    data = await dispatcher.telemetry()
+                    await send({"type": "telemetry", "data": data})
+                except Exception as e:  # never let the push loop kill the connection
+                    await send({"type": "telemetry", "error": str(e)})
 
         async def run_command(command: dict) -> None:
             try:
@@ -37,6 +46,7 @@ def build_app(dispatcher, on_startup=None) -> FastAPI:
                 return  # preempted by abort -> do not send a stale result
             await send(result)
 
+        push = asyncio.create_task(push_loop())
         try:
             while True:
                 msg = await socket.receive_json()
@@ -61,8 +71,10 @@ def build_app(dispatcher, on_startup=None) -> FastAPI:
                 else:
                     await send({"status": "error", "reason": "unknown type"})
         except WebSocketDisconnect:
+            return
+        finally:
+            push.cancel()
             if current is not None and not current.done():
                 current.cancel()
-            return
 
     return app
