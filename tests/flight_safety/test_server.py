@@ -53,3 +53,19 @@ def test_abort_preempts_inflight_command():
         assert msg["status"] == "aborted"
         assert elapsed < 3.0, f"abort was not prompt: {elapsed:.1f}s"
     assert disp.aborted is True
+
+
+def test_get_telemetry_returns_snapshot():
+    class TelemetryDispatcher:
+        async def handle(self, raw): return {"status": "executed"}
+        async def abort(self): ...
+        async def telemetry(self):
+            return {"lat": 47.0, "lon": 8.0, "alt_m": 0.0, "battery_pct": 0.9,
+                    "flight_mode": "HOLD", "armed": False, "gps_ok": True, "ekf_ok": True,
+                    "speed_ms": 0.0}
+    client = TestClient(build_app(TelemetryDispatcher()))
+    with client.websocket_connect("/ws") as ws:
+        ws.send_json({"type": "get_telemetry"})
+        msg = ws.receive_json()
+        assert msg["type"] == "telemetry"
+        assert msg["data"]["battery_pct"] == 0.9

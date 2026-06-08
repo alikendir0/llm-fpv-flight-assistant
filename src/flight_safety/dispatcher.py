@@ -58,3 +58,7 @@ class Dispatcher:
     async def abort(self) -> None:
         """Immediate safe state: hand control back to the human / hold."""
         await self._bridge.handback()
+
+    async def telemetry(self) -> dict:
+        """Return a current telemetry snapshot as a plain dict (for the assistant)."""
+        return (await self._bridge.read_telemetry()).model_dump()

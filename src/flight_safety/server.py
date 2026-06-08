@@ -52,6 +52,12 @@ def build_app(dispatcher, on_startup=None) -> FastAPI:
                         current.cancel()
                     await dispatcher.abort()
                     await send({"status": "aborted"})
+                elif kind == "get_telemetry":
+                    try:
+                        data = await dispatcher.telemetry()
+                        await send({"type": "telemetry", "data": data})
+                    except Exception as e:
+                        await send({"type": "telemetry", "error": str(e)})
                 else:
                     await send({"status": "error", "reason": "unknown type"})
         except WebSocketDisconnect:
