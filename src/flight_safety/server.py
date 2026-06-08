@@ -1,3 +1,4 @@
+import asyncio
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
@@ -21,19 +22,41 @@ def build_app(dispatcher, on_startup=None) -> FastAPI:
     @app.websocket("/ws")
     async def ws(socket: WebSocket) -> None:
         await socket.accept()
+        send_lock = asyncio.Lock()
+        current: asyncio.Task | None = None
+
+        async def send(payload: dict) -> None:
+            # Serialize all sends; the command task and the read loop both send.
+            async with send_lock:
+                await socket.send_json(payload)
+
+        async def run_command(command: dict) -> None:
+            try:
+                result = await dispatcher.handle(command)
+            except asyncio.CancelledError:
+                return  # preempted by abort -> do not send a stale result
+            await send(result)
+
         try:
             while True:
                 msg = await socket.receive_json()
                 kind = msg.get("type")
                 if kind == "command":
-                    result = await dispatcher.handle(msg.get("command", {}))
-                    await socket.send_json(result)
+                    if current is not None and not current.done():
+                        await send({"status": "rejected",
+                                    "reason": "busy: a command is already executing"})
+                    else:
+                        current = asyncio.create_task(run_command(msg.get("command", {})))
                 elif kind == "abort":
+                    if current is not None and not current.done():
+                        current.cancel()
                     await dispatcher.abort()
-                    await socket.send_json({"status": "aborted"})
+                    await send({"status": "aborted"})
                 else:
-                    await socket.send_json({"status": "error", "reason": "unknown type"})
+                    await send({"status": "error", "reason": "unknown type"})
         except WebSocketDisconnect:
+            if current is not None and not current.done():
+                current.cancel()
             return
 
     return app
