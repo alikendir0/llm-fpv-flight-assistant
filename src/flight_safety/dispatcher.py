@@ -1,0 +1,47 @@
+from pydantic import ValidationError
+from flight_safety.config import Limits
+from flight_safety.models import (
+    parse_command, GotoCommand, OrbitCommand, ArmTakeoffCommand,
+)
+from flight_safety.validation import validate_command
+
+
+class Dispatcher:
+    """Validate then execute commands against a bridge. Pure glue, no transport."""
+
+    def __init__(self, bridge, limits: Limits, geofence: list[tuple[float, float]]):
+        self._bridge = bridge
+        self._limits = limits
+        self._geofence = geofence
+
+    async def handle(self, raw: dict) -> dict:
+        try:
+            cmd = parse_command(raw)
+        except ValidationError as e:
+            return {"status": "rejected", "reason": f"Malformed command: {e.errors()[0]['msg']}"}
+
+        tlm = await self._bridge.read_telemetry()
+        result = validate_command(cmd, tlm, self._limits, self._geofence)
+        if not result.ok:
+            return {"status": "rejected", "reason": result.reason}
+
+        await self._execute(cmd)
+        return {"status": "executed", "verb": cmd.verb}
+
+    async def _execute(self, cmd) -> None:
+        if isinstance(cmd, GotoCommand):
+            await self._bridge.goto(cmd.lat, cmd.lon, cmd.alt)
+        elif isinstance(cmd, OrbitCommand):
+            await self._bridge.orbit(cmd.radius, cmd.alt, cmd.center)
+        elif isinstance(cmd, ArmTakeoffCommand):
+            await self._bridge.arm_takeoff(cmd.alt)
+        elif cmd.verb == "loiter":
+            await self._bridge.loiter()
+        elif cmd.verb == "return_to_launch":
+            await self._bridge.return_to_launch()
+        elif cmd.verb == "land":
+            await self._bridge.land()
+        elif cmd.verb == "takeover":
+            await self._bridge.takeover()
+        elif cmd.verb == "handback":
+            await self._bridge.handback()
