@@ -83,3 +83,27 @@ async def test_chat_error_proposal_narrates():
     out = await hub.handle_chat("do something impossible")
     assert out and out[0]["type"] == "narration"
     assert "Could not act" in out[0]["text"]
+
+
+@pytest.mark.asyncio
+async def test_confirm_takeover_flips_control_to_assistant():
+    hub, _ = _hub('{"action":"command","command":{"verb":"takeover"}}')
+    await hub.handle_chat("take over")
+    out = await hub.handle_confirm()
+    assert any(m["type"] == "control_state" and m["who"] == "assistant" for m in out)
+
+
+@pytest.mark.asyncio
+async def test_confirm_handback_flips_control_to_manual():
+    hub, _ = _hub('{"action":"command","command":{"verb":"handback"}}')
+    await hub.handle_chat("give it back")
+    out = await hub.handle_confirm()
+    assert any(m["type"] == "control_state" and m["who"] == "manual" for m in out)
+
+
+@pytest.mark.asyncio
+async def test_confirm_non_handoff_command_emits_no_control_state():
+    hub, _ = _hub('{"action":"command","command":{"verb":"loiter"}}')
+    await hub.handle_chat("hold")
+    out = await hub.handle_confirm()
+    assert not any(m["type"] == "control_state" for m in out)

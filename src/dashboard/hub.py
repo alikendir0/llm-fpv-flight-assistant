@@ -28,8 +28,15 @@ class DashboardHub:
             return [{"type": "narration", "text": "Nothing to confirm."}]
         cmd, self._pending = self._pending, None
         result = await self._agent.execute(cmd)
-        return [{"type": "result", **result},
-                {"type": "narration", "text": _narrate(result)}]
+        frames = [{"type": "result", **result},
+                  {"type": "narration", "text": _narrate(result)}]
+        if result.get("status") == "executed":
+            # takeover hands the vehicle to the assistant (OFFBOARD); handback returns it.
+            if cmd.get("verb") == "takeover":
+                frames.append({"type": "control_state", "who": "assistant"})
+            elif cmd.get("verb") == "handback":
+                frames.append({"type": "control_state", "who": "manual"})
+        return frames
 
     async def handle_cancel(self) -> list[dict]:
         self._pending = None
