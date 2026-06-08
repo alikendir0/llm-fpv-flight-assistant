@@ -1,5 +1,6 @@
 import asyncio
 from mavsdk import System
+from mavsdk.action import OrbitYawBehavior
 from flight_safety.models import Telemetry
 
 
@@ -44,6 +45,57 @@ class FlightBridge:
     @property
     def drone(self) -> System:
         return self._drone
+
+    async def _wait_until(self, predicate, timeout_s: float, poll_s: float = 0.5) -> None:
+        """Telemetry-gate: block until predicate(Telemetry) is true or timeout."""
+        async def _loop():
+            while True:
+                t = await self.read_telemetry()
+                if predicate(t):
+                    return
+                await asyncio.sleep(poll_s)
+        await asyncio.wait_for(_loop(), timeout=timeout_s)
+
+    async def arm_takeoff(self, alt: float) -> None:
+        await self._drone.action.set_takeoff_altitude(alt)
+        await self._drone.action.arm()
+        await self._drone.action.takeoff()
+        await self._wait_until(lambda t: t.alt_m >= alt * 0.9, timeout_s=30)
+
+    async def goto(self, lat: float, lon: float, alt: float) -> None:
+        pos = await self._drone.telemetry.position().__anext__()
+        amsl = pos.absolute_altitude_m - pos.relative_altitude_m + alt
+        await self._drone.action.goto_location(lat, lon, amsl, float("nan"))
+        await self._wait_until(
+            lambda t: abs(t.lat - lat) < 1e-4 and abs(t.lon - lon) < 1e-4,
+            timeout_s=60,
+        )
+
+    async def orbit(self, radius: float, alt: float,
+                    center: tuple[float, float] | None) -> None:
+        pos = await self._drone.telemetry.position().__anext__()
+        lat, lon = center if center else (pos.latitude_deg, pos.longitude_deg)
+        amsl = pos.absolute_altitude_m - pos.relative_altitude_m + alt
+        await self._drone.action.do_orbit(
+            radius, 3.0, OrbitYawBehavior.HOLD_FRONT_TO_CIRCLE_CENTER, lat, lon, amsl,
+        )
+        await asyncio.sleep(3)  # allow the orbit to establish
+
+    async def loiter(self) -> None:
+        await self._drone.action.hold()
+
+    async def return_to_launch(self) -> None:
+        await self._drone.action.return_to_launch()
+
+    async def land(self) -> None:
+        await self._drone.action.land()
+
+    async def takeover(self) -> None:
+        await self._drone.action.hold()  # park in HOLD; assistant now drives
+
+    async def handback(self) -> None:
+        # Return control to the human pilot: switch to a manual-ish mode.
+        await self._drone.action.hold()
 
     async def close(self) -> None:
         self._connected = False  # MAVSDK has no explicit disconnect; drop the ref.
