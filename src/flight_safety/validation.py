@@ -5,8 +5,11 @@ from flight_safety.models import (
     Command, Telemetry, GotoCommand, OrbitCommand, ArmTakeoffCommand,
 )
 
-# Verbs that are recovery/safety actions: always permitted regardless of battery.
-_SAFETY_VERBS = {"return_to_launch", "land", "handback", "loiter"}
+# Verbs that bypass all gating because they are recovery/safety actions
+# (return_to_launch, land, handback, loiter) OR hand control to the human
+# (takeover), who then assumes responsibility. They must remain available even
+# with low battery or degraded health.
+_SAFETY_VERBS = {"return_to_launch", "land", "handback", "loiter", "takeover"}
 
 
 @dataclass(frozen=True)
@@ -25,7 +28,7 @@ def validate_command(
     verb = cmd.verb
 
     # Safety/recovery verbs bypass battery/geofence gating.
-    if verb in _SAFETY_VERBS or verb == "takeover":
+    if verb in _SAFETY_VERBS:
         return ValidationResult(True)
 
     # Health preconditions for any active command.
@@ -43,6 +46,8 @@ def validate_command(
     if isinstance(cmd, ArmTakeoffCommand):
         if tlm.armed and tlm.alt_m > 1.0:
             return ValidationResult(False, "Rejected: already armed and airborne.")
+        # Lower bound is exclusive (alt must be strictly ABOVE the floor; the
+        # default floor of 0 means "must be airborne"); upper bound is inclusive.
         if not (limits.min_alt_m < cmd.alt <= limits.max_alt_m):
             return ValidationResult(False, f"Rejected: takeoff alt {cmd.alt} m out of limits.")
         return ValidationResult(True)

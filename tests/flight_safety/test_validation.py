@@ -57,10 +57,29 @@ def test_orbit_alt_within_limits_accepted():
 
 
 def test_safety_verbs_always_allowed():
-    for verb in ("return_to_launch", "land", "handback", "loiter"):
+    for verb in ("return_to_launch", "land", "handback", "loiter", "takeover"):
         cmd = parse_command({"verb": verb})
         res = validate_command(cmd, _tlm(battery_pct=0.05), LIMITS, GEOFENCE)
         assert res.ok is True, f"{verb} should be allowed"
+
+
+def test_takeover_bypasses_health_gating():
+    cmd = parse_command({"verb": "takeover"})
+    res = validate_command(
+        cmd, _tlm(gps_ok=False, ekf_ok=False, battery_pct=0.01), LIMITS, GEOFENCE
+    )
+    assert res.ok is True
+
+
+def test_alt_floor_is_exclusive():
+    limits = Limits(min_alt_m=30, max_alt_m=120)
+    at_floor = parse_command({"verb": "goto", "lat": 0.0, "lon": 0.0, "alt": 30})
+    res = validate_command(at_floor, _tlm(), limits, GEOFENCE)
+    assert res.ok is False and "alt" in res.reason.lower()
+
+    above_floor = parse_command({"verb": "goto", "lat": 0.0, "lon": 0.0, "alt": 31})
+    res = validate_command(above_floor, _tlm(), limits, GEOFENCE)
+    assert res.ok is True
 
 
 def test_arm_takeoff_rejected_if_already_armed_and_flying():
