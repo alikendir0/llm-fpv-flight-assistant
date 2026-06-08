@@ -11,7 +11,7 @@
 - **Current focus:** M3 (FPV web dashboard) — **code-complete + unit-tested on `feat/fpv-dashboard`; live SITL validation pending** (camera spike + e2e). Then M4 (eval harness).
 - **Last updated:** 2026-06-08 (M3 build complete, pre-merge / pre-live-validation).
 - **Branch state:** `main` holds M1 + M2. **M3 on `feat/fpv-dashboard` (not yet merged).** Work each milestone on `feat/<name>`, merge to main when done.
-- **Tests:** 80 Python unit + 13 frontend (Vitest) — all green; 4 SITL integration deselected by default (3 M1 + 1 M3 dashboard e2e; need SITL).
+- **Tests:** 83 Python unit + 13 frontend (Vitest) — all green; 4 SITL integration deselected by default (3 M1 + 1 M3 dashboard e2e; need SITL).
 
 ## What this project is
 A model-agnostic **LLM copilot for an FPV drone**, on **PX4 + MAVLink**, developed **SITL-first** (gz Harmonic). The human flies FPV manually and **delegates tasks to the assistant in natural language** (shared / hand-off control). Core safety rule: **the LLM never sits in the hard real-time control loop** — it proposes, a deterministic safety layer validates/executes, the human stays in command. Strategic context: aligned with **Baykar / TEKNOFEST** (Turkish-language + T3 AI are planned later).
@@ -50,7 +50,7 @@ python -m dashboard                         # M3 dashboard backend → open http
 npm --prefix frontend install               # M3 one-time: install frontend deps
 npm --prefix frontend run build             # M3 build the React UI into frontend/dist (served by the dashboard)
 npm --prefix frontend run dev               # M3 OR Vite dev server (proxies /ws to :8080)
-pytest -q                                   # Python unit suite (80 passed, 4 deselected)
+pytest -q                                   # Python unit suite (83 passed, 4 deselected)
 npm --prefix frontend test                  # M3 frontend unit suite (Vitest, 13 passing)
 pytest -m integration -v                    # live integration (needs SITL): M1 flight + M3 dashboard e2e
 python scripts/assistant_live_demo.py       # non-interactive NL->fly demo (needs key + service)
