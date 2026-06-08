@@ -1,3 +1,4 @@
+import asyncio
 import math
 import time
 
@@ -24,6 +25,7 @@ class Dispatcher:
         self._stream_task = None
         self._clock = time.monotonic
         self._stale_s = 0.5
+        self._stream_hz = 20
 
     async def handle(self, raw: dict) -> dict:
         try:
@@ -62,9 +64,9 @@ class Dispatcher:
         elif cmd.verb == "land":
             await self._bridge.land()
         elif cmd.verb == "takeover":
-            await self._bridge.takeover()
+            await self.takeover()
         elif cmd.verb == "handback":
-            await self._bridge.handback()
+            await self.handback()
 
     def manual_setpoint(self, forward: float, right: float,
                         down: float, yaw_rate: float) -> None:
@@ -93,9 +95,45 @@ class Dispatcher:
             return (0.0, 0.0, 0.0, 0.0)
         return self._setpoint
 
-    async def abort(self) -> None:
-        """Immediate safe state: hand control back to the human / hold."""
+    async def takeover(self) -> None:
+        await self._bridge.takeover()
+        self._offboard = True
+        self._setpoint = (0.0, 0.0, 0.0, 0.0)
+        self._setpoint_ts = self._clock()
+        if self._stream_task is None or self._stream_task.done():
+            self._stream_task = asyncio.create_task(self._stream_loop())
+
+    async def handback(self) -> None:
+        self._offboard = False
+        if self._stream_task is not None:
+            self._stream_task.cancel()
+            self._stream_task = None
         await self._bridge.handback()
+
+    async def _stream_loop(self) -> None:
+        period = 1.0 / self._stream_hz
+        try:
+            ticks = 0
+            while self._offboard:
+                # refresh telemetry cache ~5 Hz for the geofence brake
+                if ticks % max(1, self._stream_hz // 5) == 0:
+                    try:
+                        self._tlm_cache = await self._bridge.read_telemetry()
+                    except Exception:
+                        pass
+                f, r, dn, yr = self._effective_setpoint(self._clock())
+                try:
+                    await self._bridge.set_velocity_body(f, r, dn, yr)
+                except Exception:
+                    pass
+                ticks += 1
+                await asyncio.sleep(period)
+        except asyncio.CancelledError:
+            pass
+
+    async def abort(self) -> None:
+        """Immediate safe state: leave OFFBOARD, hand control back / hold."""
+        await self.handback()
 
     async def telemetry(self) -> dict:
         """Return a current telemetry snapshot as a plain dict (for the assistant)."""
