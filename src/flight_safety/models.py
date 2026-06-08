@@ -13,6 +13,9 @@ class Telemetry(BaseModel):
     armed: bool
     gps_ok: bool
     ekf_ok: bool
+    roll: float = 0.0      # degrees
+    pitch: float = 0.0     # degrees
+    yaw: float = 0.0       # degrees
 
 
 # --- Command schema (the structured-output contract) ---
