@@ -45,3 +45,7 @@ class Dispatcher:
             await self._bridge.takeover()
         elif cmd.verb == "handback":
             await self._bridge.handback()
+
+    async def abort(self) -> None:
+        """Immediate safe state: hand control back to the human / hold."""
+        await self._bridge.handback()
