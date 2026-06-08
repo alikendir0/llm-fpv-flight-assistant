@@ -30,12 +30,16 @@ class FlightBridge:
         health = await self._drone.telemetry.health().__anext__()
         vel = await self._drone.telemetry.velocity_ned().__anext__()
         speed = (vel.north_m_s ** 2 + vel.east_m_s ** 2 + vel.down_m_s ** 2) ** 0.5
+        # MAVSDK's remaining_percent is 0-100 in this version (older versions: 0.0-1.0);
+        # normalize to the 0.0-1.0 scale the rest of the system expects.
+        raw_batt = bat.remaining_percent
+        battery_pct = raw_batt / 100.0 if raw_batt > 1.0 else raw_batt
         return Telemetry(
             lat=pos.latitude_deg,
             lon=pos.longitude_deg,
             alt_m=pos.relative_altitude_m,
             speed_ms=speed,
-            battery_pct=bat.remaining_percent,
+            battery_pct=battery_pct,
             flight_mode=str(mode),
             armed=armed,
             gps_ok=health.is_global_position_ok,
