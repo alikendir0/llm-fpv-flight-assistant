@@ -31,3 +31,6 @@ flight_logs/
 *.swp
 .idea/
 .vscode/
+
+# Brainstorming visual-companion scratch
+.superpowers/
