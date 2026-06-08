@@ -1,20 +1,25 @@
 import asyncio
 import json
+import os
 import pytest
 import websockets
 
 pytestmark = pytest.mark.integration  # requires SITL + flight-safety + dashboard running
 
+# Default port is 8080; override with DASH_E2E_WS when the dashboard runs elsewhere
+# (e.g. this box's 8080/8082 are taken by other services -> run dashboard on 8090).
+DASH_WS = os.environ.get("DASH_E2E_WS", "ws://127.0.0.1:8080/ws")
+
 
 @pytest.mark.asyncio
 async def test_dashboard_chat_to_execute():
-    """With SITL, flight-safety (:8765) and dashboard (:8080) up: chat -> proposal -> confirm.
+    """With SITL, flight-safety (:8765) and dashboard up: chat -> proposal -> confirm.
 
     Run beforehand (separate terminals):
       python -m flight_safety
-      python -m dashboard
+      DASH_PORT=8090 python -m dashboard   # then DASH_E2E_WS=ws://127.0.0.1:8090/ws
     """
-    async with websockets.connect("ws://127.0.0.1:8080/ws") as ws:
+    async with websockets.connect(DASH_WS) as ws:
         saw_telemetry = False
         await ws.send(json.dumps({"type": "chat", "text": "loiter"}))
         proposal = None
