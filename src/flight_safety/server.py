@@ -39,37 +39,41 @@ def build_app(dispatcher, on_startup=None, telemetry_interval_s: float = 0.5) ->
                 except Exception as e:  # never let the push loop kill the connection
                     await send({"type": "telemetry", "error": str(e)})
 
-        async def run_command(command: dict) -> None:
-            try:
-                result = await dispatcher.handle(command)
-            except asyncio.CancelledError:
-                return  # preempted by abort -> do not send a stale result
-            await send(result)
-
         push = asyncio.create_task(push_loop())
         try:
             while True:
                 msg = await socket.receive_json()
                 kind = msg.get("type")
+                mid = msg.get("id")
+
+                def tag(reply: dict) -> dict:
+                    return {**reply, "id": mid} if mid is not None else reply
+
                 if kind == "command":
                     if current is not None and not current.done():
-                        await send({"status": "rejected",
-                                    "reason": "busy: a command is already executing"})
+                        await send(tag({"status": "rejected",
+                                        "reason": "busy: a command is already executing"}))
                     else:
-                        current = asyncio.create_task(run_command(msg.get("command", {})))
+                        async def run_command(command: dict, rid) -> None:
+                            try:
+                                result = await dispatcher.handle(command)
+                            except asyncio.CancelledError:
+                                return
+                            await send({**result, "id": rid} if rid is not None else result)
+                        current = asyncio.create_task(run_command(msg.get("command", {}), mid))
                 elif kind == "abort":
                     if current is not None and not current.done():
                         current.cancel()
                     await dispatcher.abort()
-                    await send({"status": "aborted"})
+                    await send(tag({"status": "aborted"}))
                 elif kind == "get_telemetry":
                     try:
                         data = await dispatcher.telemetry()
-                        await send({"type": "telemetry", "data": data})
+                        await send(tag({"type": "telemetry", "data": data}))
                     except Exception as e:
-                        await send({"type": "telemetry", "error": str(e)})
+                        await send(tag({"type": "telemetry", "error": str(e)}))
                 else:
-                    await send({"status": "error", "reason": "unknown type"})
+                    await send(tag({"status": "error", "reason": "unknown type"}))
         except WebSocketDisconnect:
             return
         finally:

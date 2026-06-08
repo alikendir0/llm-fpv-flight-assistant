@@ -71,6 +71,16 @@ def test_get_telemetry_returns_snapshot():
         assert msg["data"]["battery_pct"] == 0.9
 
 
+def test_command_reply_echoes_id():
+    disp = FakeDispatcher()
+    client = TestClient(build_app(disp, telemetry_interval_s=999))  # suppress push noise
+    with client.websocket_connect("/ws") as ws:
+        ws.send_json({"type": "command", "id": 42, "command": {"verb": "loiter"}})
+        msg = ws.receive_json()
+        assert msg["status"] == "executed"
+        assert msg["id"] == 42
+
+
 def test_server_pushes_telemetry_frames():
     class TelDisp:
         async def handle(self, raw): return {"status": "executed"}
