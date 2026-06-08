@@ -19,13 +19,22 @@ class Dispatcher:
             cmd = parse_command(raw)
         except ValidationError as e:
             return {"status": "rejected", "reason": f"Malformed command: {e.errors()[0]['msg']}"}
-
-        tlm = await self._bridge.read_telemetry()
+        try:
+            tlm = await self._bridge.read_telemetry()
+        except Exception as e:  # telemetry unavailable -> fail safe, do not actuate
+            return {"status": "error", "reason": f"Telemetry read failed: {e}"}
         result = validate_command(cmd, tlm, self._limits, self._geofence)
         if not result.ok:
             return {"status": "rejected", "reason": result.reason}
-
-        await self._execute(cmd)
+        try:
+            await self._execute(cmd)
+        except Exception as e:
+            # Actuation failed mid-command: attempt to fail safe (hand back to human / hold).
+            try:
+                await self._bridge.handback()
+            except Exception:
+                pass
+            return {"status": "error", "verb": cmd.verb, "reason": f"Execution failed: {e}"}
         return {"status": "executed", "verb": cmd.verb}
 
     async def _execute(self, cmd) -> None:
