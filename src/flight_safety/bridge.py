@@ -102,4 +102,17 @@ class FlightBridge:
         await self._drone.action.hold()
 
     async def close(self) -> None:
-        self._connected = False  # MAVSDK has no explicit disconnect; drop the ref.
+        # MAVSDK has no public disconnect, but System spawns a mavsdk_server
+        # subprocess that binds gRPC :50051 and the MAVLink udpin port. If we
+        # only drop our flag, that subprocess leaks and collides with the next
+        # FlightBridge's server on those ports. mavsdk 3.15 exposes a private
+        # _stop_mavsdk_server() that kills the Popen and re-inits the System;
+        # call it defensively so teardown never raises and stays idempotent
+        # (a second call is a no-op once _server_process is reset to None).
+        self._connected = False
+        stop = getattr(self._drone, "_stop_mavsdk_server", None)
+        if callable(stop):
+            try:
+                stop()
+            except Exception:
+                pass  # teardown must never raise
