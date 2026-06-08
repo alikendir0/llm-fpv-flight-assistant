@@ -37,3 +37,18 @@ def test_telemetry_roundtrip():
                   battery_pct=0.9, flight_mode="HOLD", armed=True,
                   gps_ok=True, ekf_ok=True)
     assert t.battery_pct == 0.9
+
+
+def _base_telemetry():
+    return dict(lat=47.0, lon=8.0, alt_m=10.0, speed_ms=1.0, battery_pct=0.9,
+                flight_mode="HOLD", armed=True, gps_ok=True, ekf_ok=True)
+
+
+def test_telemetry_attitude_defaults_to_zero():
+    t = Telemetry(**_base_telemetry())
+    assert (t.roll, t.pitch, t.yaw) == (0.0, 0.0, 0.0)
+
+
+def test_telemetry_accepts_attitude():
+    t = Telemetry(**_base_telemetry(), roll=5.0, pitch=-3.0, yaw=90.0)
+    assert t.pitch == -3.0

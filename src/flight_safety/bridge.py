@@ -29,6 +29,7 @@ class FlightBridge:
         armed = await self._drone.telemetry.armed().__anext__()
         health = await self._drone.telemetry.health().__anext__()
         vel = await self._drone.telemetry.velocity_ned().__anext__()
+        att = await self._drone.telemetry.attitude_euler().__anext__()
         speed = (vel.north_m_s ** 2 + vel.east_m_s ** 2 + vel.down_m_s ** 2) ** 0.5
         # MAVSDK's remaining_percent is 0-100 in this version (older versions: 0.0-1.0);
         # normalize to the 0.0-1.0 scale the rest of the system expects.
@@ -44,6 +45,9 @@ class FlightBridge:
             armed=armed,
             gps_ok=health.is_global_position_ok,
             ekf_ok=health.is_local_position_ok,
+            roll=att.roll_deg,
+            pitch=att.pitch_deg,
+            yaw=att.yaw_deg,
         )
 
     @property

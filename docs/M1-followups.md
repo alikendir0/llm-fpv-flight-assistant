@@ -15,8 +15,8 @@ assistant) and M3 (dashboard) authors should know about them.
 - **Speed cap** (`Limits.max_speed_ms`) is defined but unused — latent until a verb carries a speed/velocity parameter.
 
 ## API contract gaps for M2/M3
-- **No request/response correlation id.** The websocket envelope is `{"type":"command","command":{...}}` → reply `{"status":...}`. Now that command handling is concurrent (C1 fix) and at-most-one-in-flight (extra commands get `{"status":"rejected","reason":"busy..."}`), add an echoed `id` field so the assistant can match replies to requests.
-- **No telemetry/event push stream.** Spec §4.1 says the service should publish a telemetry+events stream over the websocket; today it is request/reply only. **M2 narration ("orbit established, battery 78%") depends on this** — add a server→client push channel (e.g. a `{"type":"telemetry",...}` periodic frame) before/with M2.
+- ✅ **DONE (M3).** ~~No request/response correlation id.~~ The server now echoes an `id` on command/abort/get_telemetry replies (`server.py`), and `SafetyClient` (`src/assistant/safety_client.py`) demultiplexes a single ws by matching replies to requests by `id`, with a FIFO fallback for legacy/no-id servers.
+- ✅ **DONE (M3).** ~~No telemetry/event push stream.~~ The flight-safety server now pushes periodic `{"type":"telemetry","data":...}` frames (id-less, sleep-first so request/reply stays deterministic); `SafetyClient.subscribe_telemetry` delivers them, and the dashboard fans them out to the browser HUD.
 
 ## Minor / cosmetic
 - `ekf_ok` is mapped from `is_local_position_ok` (a proxy, not a dedicated EKF-health flag); fine for SITL, revisit for GPS-denied.

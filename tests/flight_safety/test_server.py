@@ -69,3 +69,26 @@ def test_get_telemetry_returns_snapshot():
         msg = ws.receive_json()
         assert msg["type"] == "telemetry"
         assert msg["data"]["battery_pct"] == 0.9
+
+
+def test_command_reply_echoes_id():
+    disp = FakeDispatcher()
+    client = TestClient(build_app(disp, telemetry_interval_s=999))  # suppress push noise
+    with client.websocket_connect("/ws") as ws:
+        ws.send_json({"type": "command", "id": 42, "command": {"verb": "loiter"}})
+        msg = ws.receive_json()
+        assert msg["status"] == "executed"
+        assert msg["id"] == 42
+
+
+def test_server_pushes_telemetry_frames():
+    class TelDisp:
+        async def handle(self, raw): return {"status": "executed"}
+        async def abort(self): ...
+        async def telemetry(self):
+            return {"battery_pct": 0.77, "alt_m": 12.0, "flight_mode": "HOLD"}
+    client = TestClient(build_app(TelDisp(), telemetry_interval_s=0.05))
+    with client.websocket_connect("/ws") as ws:
+        msg = ws.receive_json()  # arrives unsolicited from the push loop
+        assert msg["type"] == "telemetry"
+        assert msg["data"]["battery_pct"] == 0.77
