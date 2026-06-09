@@ -4,7 +4,7 @@ import { FallbackScene } from "./FallbackScene";
 export function VideoPane({ videoStatus, telemetry }:
   { videoStatus: VideoStatus | null; telemetry: Telemetry | null }) {
   const box: React.CSSProperties = {
-    position: "relative", width: "100%", height: "100%", background: "#000", overflow: "hidden",
+    position: "absolute", inset: 0, width: "100%", height: "100%", background: "#000", overflow: "hidden",
   };
   const tag = (label: string) => (
     <span style={{ position: "absolute", top: 8, left: 8, fontSize: 11,
