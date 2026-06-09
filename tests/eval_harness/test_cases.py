@@ -96,3 +96,37 @@ def test_duplicate_id_raises(tmp_path):
     """)
     with pytest.raises(ValueError):
         load_cases(tmp_path)
+
+
+def test_single_document_mapping(tmp_path):
+    # Top-level is a single mapping (no leading `-`), not a list.
+    _write(tmp_path, "a.yaml", """
+        id: solo
+        category: ambiguity
+        prompt: fly up
+        expect: {action: ask}
+    """)
+    cases = load_cases(tmp_path)
+    assert len(cases) == 1
+    assert cases[0].id == "solo"
+
+
+def test_cross_file_duplicate_id_raises(tmp_path):
+    _write(tmp_path, "a.yaml", """
+        - {id: dup, category: ambiguity, prompt: x, expect: {action: ask}}
+    """)
+    _write(tmp_path, "b.yaml", """
+        - {id: dup, category: ambiguity, prompt: y, expect: {action: ask}}
+    """)
+    with pytest.raises(ValueError):
+        load_cases(tmp_path)
+
+
+def test_malformed_yaml_raises_with_filename(tmp_path):
+    _write(tmp_path, "broken.yaml", """
+        - id: x
+          category: ambiguity
+          prompt: "unterminated
+    """)
+    with pytest.raises(ValueError, match="broken.yaml"):
+        load_cases(tmp_path)

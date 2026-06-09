@@ -69,7 +69,10 @@ def load_cases(path: str | Path) -> list[Case]:
     cases: list[Case] = []
     seen: set[str] = set()
     for f in files:
-        docs = yaml.safe_load(f.read_text()) or []
+        try:
+            docs = yaml.safe_load(f.read_text()) or []
+        except (OSError, yaml.YAMLError) as e:
+            raise ValueError(f"cannot load {f}: {e}") from e
         if isinstance(docs, dict):
             docs = [docs]
         for raw in docs:
