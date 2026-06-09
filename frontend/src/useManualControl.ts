@@ -29,10 +29,11 @@ export function useManualControl(
     const down = (e: KeyboardEvent) => { keys.current.add(norm(e.key)); };
     const up = (e: KeyboardEvent) => { keys.current.delete(norm(e.key)); };
     const clear = () => { keys.current.clear(); send(0, 0, 0, 0); };
+    const onVisibility = () => { if (document.hidden) clear(); };
     window.addEventListener("keydown", down);
     window.addEventListener("keyup", up);
     window.addEventListener("blur", clear);
-    document.addEventListener("visibilitychange", () => { if (document.hidden) clear(); });
+    document.addEventListener("visibilitychange", onVisibility);
     const id = setInterval(() => {
       const sp = keysToSetpoint(keys.current, maxSpeed);
       send(sp.forward, sp.right, sp.down, sp.yaw_rate);
@@ -42,6 +43,7 @@ export function useManualControl(
       window.removeEventListener("keydown", down);
       window.removeEventListener("keyup", up);
       window.removeEventListener("blur", clear);
+      document.removeEventListener("visibilitychange", onVisibility);
     };
   }, [active, maxSpeed, send]);
   return keys;
