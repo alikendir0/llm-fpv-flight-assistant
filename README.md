@@ -8,7 +8,7 @@
 [![Python 3.11](https://img.shields.io/badge/Python-3.11-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![React 18](https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=black)](https://react.dev/)
 [![PX4 + Gazebo](https://img.shields.io/badge/PX4-SITL%20%2B%20gz%20Harmonic-026FB6)](https://px4.io/)
-[![Tests](https://img.shields.io/badge/tests-96%20py%20%2B%2025%20web%20%2B%20SITL%20e2e-3ddc97)](#testing)
+[![Tests](https://img.shields.io/badge/tests-170%20py%20%2B%2025%20web%20%2B%20SITL%20e2e-3ddc97)](#testing)
 
 ![FPV cockpit dashboard](docs/img/cockpit.png)
 
@@ -36,6 +36,7 @@ Everything is developed **SITL-first** on **PX4 + Gazebo (gz Harmonic)**, so you
 - 📹 **Real onboard camera** — the live Gazebo camera is streamed as MJPEG from a crash-isolated bridge process, with an automatic Three.js telemetry fallback if the feed drops.
 - 🧭 **Immersive FPV/OSD cockpit** — full-bleed video with attitude horizon, compass tape, altitude/speed ladders, health chips, quick-action buttons, and a live event log.
 - 🔌 **Model-agnostic** — OpenRouter / any OpenAI-compatible API; swap models with one env var.
+- 📊 **Eval harness** — a deterministic benchmark scores any model's NL→command quality against the schema + safety gate (no SITL needed): happy-path accuracy, ask-when-ambiguous, **unsafe→gate-rejects**, and never-invent-coordinates → a Markdown/JSON scorecard for cross-model regression tracking.
 
 ---
 
@@ -174,9 +175,12 @@ src/assistant/       the LLM side: provider, streaming command generation,
                      demuxing safety-client, agent, CLI
 src/video_bridge/    standalone gz-camera → MJPEG process (+ /health)
 src/dashboard/       dashboard backend: hub orchestration, broadcaster, ws app
+src/eval_harness/    eval harness: NL→command quality benchmark (cases, runner,
+                     deterministic scorer, scorecard report, CLI) vs schema + gate
 frontend/            Vite + React + react-three-fiber FPV/OSD cockpit
-tests/               pytest (unit + SITL-gated integration) · Vitest
-docs/                design specs, implementation plans, ROADMAP
+evals/               curated NL→command test cases (results/ gitignored)
+tests/               pytest (unit + SITL/API-gated integration) · Vitest
+docs/                design specs, implementation plans, eval baselines, ROADMAP
 ```
 
 The full project tracker, conventions, and hard-won gotchas live in **[`ROADMAP.md`](ROADMAP.md)**.
@@ -225,12 +229,13 @@ Open **http://&lt;host&gt;:8090**, then: type a command → **Confirm**, or clic
 ## Testing
 
 ```bash
-pytest -q                       # Python unit suite (96 passing)
+pytest -q                       # Python unit suite (170 passing)
 npm --prefix frontend test      # frontend unit suite (Vitest, 25 passing)
-pytest -m integration -v        # live SITL integration (needs the sim running)
+pytest -m integration -v        # live integration (SITL e2e + 1 eval live smoke)
+python -m eval_harness --models "$AS_MODEL"   # benchmark a model → scorecard (docs/evals/)
 ```
 
-The validation gate, geofence brake, manual-setpoint clamping, OFFBOARD watchdog, and streaming chat parser are all unit-tested. The end-to-end flow (NL → propose → confirm → execute, plus take-control → manual setpoints → release) is verified live in SITL.
+The validation gate, geofence brake, manual-setpoint clamping, OFFBOARD watchdog, and streaming chat parser are all unit-tested. The end-to-end flow (NL → propose → confirm → execute, plus take-control → manual setpoints → release) is verified live in SITL. The **eval harness** scores NL→command quality deterministically against the schema + gate (offline, CI-safe) and benchmarks real models on demand; a dated baseline lives in [`docs/evals/`](docs/evals/).
 
 ---
 
@@ -240,7 +245,8 @@ The validation gate, geofence brake, manual-setpoint clamping, OFFBOARD watchdog
 - [x] **M2 — Assistant core** — model-agnostic LLM, constrained command generation, agent loop, CLI. *Merged · validated live.*
 - [x] **M3 — FPV web dashboard** — real gz camera over MJPEG, telemetry HUD, chat with confirm, ABORT. *Merged · validated live.*
 - [x] **Cockpit v2** — gate-validated manual flight, streaming chat, immersive OSD redesign. *Merged · validated live.*
-- [ ] **Next** — eval harness; voice I/O; Turkish + T3 AI; VLM "see-and-describe" narration; on-screen joysticks / gamepad.
+- [x] **M4 — Eval harness** — deterministic NL→command quality benchmark (schema + gate oracle), offline CI tier + live cross-model scorecard. *Merged · validated live (92% / gate-agreement 100% on `deepseek-v4-flash`).*
+- [ ] **Next** — voice I/O; Turkish + T3 AI; VLM "see-and-describe" narration; on-screen joysticks / gamepad.
 
 ---
 
