@@ -35,3 +35,9 @@ def test_write_artifacts_creates_md_and_json(tmp_path):
 def test_main_no_key_exits_2(monkeypatch):
     monkeypatch.setattr("eval_harness.__main__.AssistantSettings", lambda: _Settings(key=""))
     assert main(["--models", "a/b"]) == 2
+
+
+def test_main_empty_models_exits_2(monkeypatch):
+    monkeypatch.setattr("eval_harness.__main__.AssistantSettings",
+                        lambda: _Settings(key="sk-test", model=""))
+    assert main(["--models", ",,"]) == 2

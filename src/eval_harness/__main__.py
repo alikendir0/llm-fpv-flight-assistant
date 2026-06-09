@@ -41,8 +41,10 @@ def main(argv=None) -> int:
                                  description="Benchmark LLM NL→command quality.")
     ap.add_argument("--models", default=None,
                     help="comma-separated OpenRouter model ids (default: AS_MODEL)")
-    ap.add_argument("--cases", default="evals/cases")
-    ap.add_argument("--out", default="evals/results")
+    ap.add_argument("--cases", default="evals/cases",
+                    help="case dir or file (default: evals/cases)")
+    ap.add_argument("--out", default="evals/results",
+                    help="output dir for scorecard artifacts (default: evals/results)")
     args = ap.parse_args(argv)
 
     settings = AssistantSettings()
@@ -51,6 +53,9 @@ def main(argv=None) -> int:
         return 2
 
     models = resolve_models(args.models, settings)
+    if not models:
+        print("error: no models to run (--models was empty)", file=sys.stderr)
+        return 2
     cases = load_cases(args.cases)
     print(f"running {len(cases)} cases against {len(models)} model(s): {', '.join(models)}")
 
