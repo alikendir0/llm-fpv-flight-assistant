@@ -22,7 +22,7 @@ The human flies an FPV drone manually and **delegates tasks to an assistant in n
 
 > **The LLM never sits in the hard real-time control loop.** It proposes — a validation gate decides — the human stays in command.
 
-Everything is developed **SITL-first** on **PX4 + Gazebo (gz Harmonic)**, so you can run the whole thing on a laptop with no hardware. It's model-agnostic via OpenRouter (any OpenAI-compatible endpoint). Strategic context: aligned with **Baykar / TEKNOFEST** (Turkish-language + T3 AI are on the roadmap).
+Everything is developed **SITL-first** on **PX4 + Gazebo (gz Harmonic)**, so you can run the whole thing on a laptop with no hardware. It's model-agnostic via OpenRouter (any OpenAI-compatible endpoint).
 
 > ⚠️ **Simulation project.** This is a research/education codebase validated in SITL. Do not fly it on a real airframe without your own safety review, geofencing, and regulatory compliance.
 
@@ -246,7 +246,7 @@ The validation gate, geofence brake, manual-setpoint clamping, OFFBOARD watchdog
 - [x] **M3 — FPV web dashboard** — real gz camera over MJPEG, telemetry HUD, chat with confirm, ABORT. *Merged · validated live.*
 - [x] **Cockpit v2** — gate-validated manual flight, streaming chat, immersive OSD redesign. *Merged · validated live.*
 - [x] **M4 — Eval harness** — deterministic NL→command quality benchmark (schema + gate oracle), offline CI tier + live cross-model scorecard. *Merged · validated live (92% / gate-agreement 100% on `deepseek-v4-flash`).*
-- [ ] **Next** — voice I/O; Turkish + T3 AI; VLM "see-and-describe" narration; on-screen joysticks / gamepad.
+- [ ] **Next** — voice I/O; Turkish-language support; VLM "see-and-describe" narration; on-screen joysticks / gamepad.
 
 ---
 
