@@ -7,8 +7,8 @@ are **fixed**. The items below are deliberately deferred — none block M1, but 
 assistant) and M3 (dashboard) authors should know about them.
 
 ## Behavioral stubs (document so M2 isn't surprised)
-- **`takeover()` is a stub** — it currently calls `action.hold()`, identical to `handback()`. Per spec §5 it should enter **OFFBOARD** so the assistant actually drives. Wire the MAVSDK `offboard` plugin when M2 needs real assistant control.
-- **`handback()` returns to HOLD, not manual/RC** — a safe autonomous state, but not "the human is flying again." Wire a real manual/position-mode (or RC) switch when manual control is integrated. Note `abort` delegates to `handback`, so abort also lands in HOLD today.
+- ✅ **DONE (Cockpit v2).** ~~`takeover()` is a stub.~~ `takeover()` now enters real **OFFBOARD** (`offboard.set_velocity_body(0,0,0,0)` + `offboard.start()`); `bridge.set_velocity_body(...)` streams body-frame velocity setpoints. Used for **human manual keyboard flight** through the gate (clamp + geofence brake + 500 ms hover watchdog), driven by the dashboard MANUAL⇄ASSISTANT toggle.
+- ✅ **DONE (Cockpit v2).** ~~`handback()` returns to HOLD.~~ `handback()` now `offboard.stop()` → `action.hold()` (leaves OFFBOARD cleanly); `abort` still delegates to it (safe HOLD). A true RC/position-manual mode remains a possible future refinement, but HOLD-on-handback is the intended safe state.
 
 ## Deferred enforcement (spec §4.1 items not yet wired)
 - **Rate limit** (`Settings.command_min_interval_s`) is defined but **not enforced**. Add a timestamp gate in the dispatcher when the assistant can fire commands back-to-back (M2).
