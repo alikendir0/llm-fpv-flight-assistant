@@ -59,7 +59,9 @@ async def test_malformed_command_is_rejected():
     ({"verb": "loiter"}, ("loiter",)),
     ({"verb": "return_to_launch"}, ("rtl",)),
     ({"verb": "land"}, ("land",)),
-    ({"verb": "takeover"}, ("takeover",)),
+    # NOTE: "takeover" requires armed+airborne (enforced in Dispatcher.takeover);
+    # it cannot route from this ground-state fixture. Its bridge routing + the
+    # armed+airborne gate are covered in test_dispatcher_offboard.py.
     ({"verb": "handback"}, ("handback",)),
 ])
 @pytest.mark.asyncio

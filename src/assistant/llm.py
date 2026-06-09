@@ -3,6 +3,7 @@ from typing import Protocol
 
 class LLMProvider(Protocol):
     async def complete(self, system: str, user: str) -> str: ...
+    def stream(self, system: str, user: str): ...
 
 
 class OpenRouterProvider:
@@ -26,3 +27,18 @@ class OpenRouterProvider:
             temperature=0,
         )
         return resp.choices[0].message.content
+
+    async def stream(self, system: str, user: str):
+        """Yield {'reply': str} and/or {'thinking': str} deltas as they arrive."""
+        stream = await self._client.chat.completions.create(
+            model=self._model,
+            messages=[{"role": "system", "content": system},
+                      {"role": "user", "content": user}],
+            temperature=0, stream=True)
+        async for chunk in stream:
+            delta = chunk.choices[0].delta
+            think = getattr(delta, "reasoning_content", None)
+            if think:
+                yield {"thinking": think}
+            if getattr(delta, "content", None):
+                yield {"reply": delta.content}

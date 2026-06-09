@@ -1,18 +1,22 @@
 import { render, screen } from "@testing-library/react";
-import { App } from "./App";
 
-// Avoid real WebSocket + WebGL in jsdom.
-beforeEach(() => {
-  (globalThis as any).WebSocket = class {
-    onmessage = null; onopen = null; onclose = null;
-    constructor(_: string) {} send() {} close() {}
-  } as any;
-});
+class FakeWS {
+  onopen: (() => void) | null = null;
+  onclose: (() => void) | null = null;
+  onmessage: ((e: { data: string }) => void) | null = null;
+  constructor(_url: string) {}
+  send(_d: string) {}
+  close() {}
+}
+beforeAll(() => { (globalThis as any).WebSocket = FakeWS as any; });
+
+// Stub the WebGL fallback so jsdom doesn't try to render Three.js (no ResizeObserver).
 vi.mock("./components/FallbackScene", () => ({ FallbackScene: () => <div data-testid="fallback" /> }));
 
-test("renders abort bar, telemetry cards, and chat", () => {
+import { App } from "./App";
+
+test("renders the cockpit shell", () => {
   render(<App />);
-  expect(screen.getByRole("button", { name: /abort/i })).toBeInTheDocument();
-  expect(screen.getByText(/Alt/i)).toBeInTheDocument();
-  expect(screen.getByPlaceholderText(/type a command/i)).toBeInTheDocument();
+  expect(screen.getByText("ASSISTANT")).toBeInTheDocument();   // ControlToggle default state
+  expect(screen.getByText(/Takeoff/)).toBeInTheDocument();      // QuickActions present
 });

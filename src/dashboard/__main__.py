@@ -46,14 +46,14 @@ async def run() -> None:
             f"Safety service unreachable at {dash.safety_url} ({e}); "
             f"start it first: python -m flight_safety")
     agent = Agent(OpenRouterProvider.from_settings(a_settings), client)
-    hub = DashboardHub(agent)
+    hub = DashboardHub(agent, client)
 
     broadcaster = Broadcaster()
     attach_telemetry(client, broadcaster)
 
     static_dir = os.path.join(os.path.dirname(__file__), "..", "..", "frontend", "dist")
     app = build_app(hub, dash.video_stream_url, broadcaster=broadcaster,
-                    static_dir=os.path.abspath(static_dir))
+                    static_dir=os.path.abspath(static_dir), client=client)
 
     poll_task = asyncio.create_task(_video_status_loop(broadcaster, dash))
     config = uvicorn.Config(app, host=dash.host, port=dash.port, log_level="info")

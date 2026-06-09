@@ -7,6 +7,7 @@ class Limits(BaseModel):
     max_alt_m: float = 120.0      # regulatory-ish ceiling above takeoff
     min_alt_m: float = 0.0
     max_speed_ms: float = 12.0
+    max_yaw_rate_dps: float = 90.0   # manual-control yaw-rate cap (deg/s)
     min_battery_pct: float = 0.20  # reject new commands below 20%
 
 

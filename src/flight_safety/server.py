@@ -72,6 +72,11 @@ def build_app(dispatcher, on_startup=None, telemetry_interval_s: float = 0.5) ->
                         await send(tag({"type": "telemetry", "data": data}))
                     except Exception as e:
                         await send(tag({"type": "telemetry", "error": str(e)}))
+                elif kind == "manual":
+                    dispatcher.manual_setpoint(
+                        float(msg.get("forward", 0.0)), float(msg.get("right", 0.0)),
+                        float(msg.get("down", 0.0)), float(msg.get("yaw_rate", 0.0)))
+                    # high-rate, fire-and-forget: no reply
                 else:
                     await send(tag({"status": "error", "reason": "unknown type"}))
         except WebSocketDisconnect:

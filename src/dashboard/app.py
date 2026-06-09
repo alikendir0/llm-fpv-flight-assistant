@@ -39,7 +39,7 @@ def attach_telemetry(safety_client, broadcaster: Broadcaster) -> None:
 
 
 def build_app(hub, video_stream_url: str, broadcaster: Broadcaster | None = None,
-              static_dir: str | None = None) -> FastAPI:
+              static_dir: str | None = None, client=None) -> FastAPI:
     app = FastAPI(title="dashboard")
     bc = broadcaster or Broadcaster()
 
@@ -52,28 +52,40 @@ def build_app(hub, video_stream_url: str, broadcaster: Broadcaster | None = None
             async with lock:
                 await socket.send_json(msg)
 
+        async def emit(frame: dict) -> None:
+            await bc.broadcast(frame)
+
         bc.register(send)
         await send({"type": "video_status", "url": video_stream_url, "ok": True})
+        await send({"type": "control_state", "who": hub.control})
         try:
             while True:
                 msg = await socket.receive_json()
                 kind = msg.get("type")
                 try:
                     if kind == "chat":
-                        out = await hub.handle_chat(msg.get("text", ""))
+                        await hub.handle_chat(msg.get("text", ""), emit)
                     elif kind == "confirm":
-                        out = await hub.handle_confirm()
+                        await hub.handle_confirm(emit)
                     elif kind == "cancel":
-                        out = await hub.handle_cancel()
+                        await hub.handle_cancel(emit)
                     elif kind == "abort":
-                        out = await hub.handle_abort()
+                        await hub.handle_abort(emit)
+                    elif kind == "take_control":
+                        await hub.handle_take_control(emit)
+                    elif kind == "release_control":
+                        await hub.handle_release_control(emit)
+                    elif kind == "quick":
+                        await hub.handle_quick(msg.get("verb", ""), msg.get("args", {}), emit)
+                    elif kind == "manual" and client is not None:
+                        await client.send_manual(
+                            float(msg.get("forward", 0.0)), float(msg.get("right", 0.0)),
+                            float(msg.get("down", 0.0)), float(msg.get("yaw_rate", 0.0)))
                     else:
-                        out = [{"type": "narration", "text": "Unknown message."}]
+                        await send({"type": "narration", "text": "Unknown message."})
                 except Exception as e:
                     # A hub/agent/safety failure must surface as feedback, not drop the socket.
-                    out = [{"type": "narration", "text": f"Error handling request: {e}"}]
-                for frame in out:
-                    await send(frame)
+                    await send({"type": "narration", "text": f"Error handling request: {e}"})
         except WebSocketDisconnect:
             return
         finally:

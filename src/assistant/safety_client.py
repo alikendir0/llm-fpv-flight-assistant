@@ -20,6 +20,7 @@ class SafetyClient:
         self._next_id = 0
         self._pending: dict[int, asyncio.Future] = {}
         self._telemetry_subs: list[Callable[[dict], None]] = []
+        self.last_telemetry: dict | None = None
 
     async def connect(self) -> None:
         self._ws = await websockets.connect(self._url)
@@ -42,6 +43,7 @@ class SafetyClient:
         if frame.get("type") == "telemetry" and "id" not in frame:
             data = frame.get("data")
             if data is not None:
+                self.last_telemetry = data
                 for cb in self._telemetry_subs:
                     try:
                         cb(data)
@@ -85,6 +87,19 @@ class SafetyClient:
 
     async def abort(self) -> dict:
         return await self._request({"type": "abort"})
+
+    async def send_manual(self, forward: float, right: float,
+                          down: float, yaw_rate: float) -> None:
+        if self._reader is None or self._reader.done():
+            return  # link down -> drop setpoint (watchdog will hover)
+        await self._ws.send(json.dumps({"type": "manual", "forward": forward,
+                                        "right": right, "down": down, "yaw_rate": yaw_rate}))
+
+    async def takeover(self) -> dict:
+        return await self.send_command({"verb": "takeover"})
+
+    async def handback(self) -> dict:
+        return await self.send_command({"verb": "handback"})
 
     async def close(self) -> None:
         if self._reader is not None:
