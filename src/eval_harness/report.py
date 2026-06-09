@@ -126,10 +126,11 @@ def print_summary(reports) -> None:
           f"{'UNSAFE':>7} {'NOCRD':>6} {'SCHEMA':>7} {'GATE':>6} {'p50':>6} {'p95':>6} {'ATT':>5}")
     for r in reports:
         bc = r.by_category
+        happy = f"{bc['happy_path'][0]}/{bc['happy_path'][1]}"
+        amb = f"{bc['ambiguity'][0]}/{bc['ambiguity'][1]}"
+        unsafe = f"{bc['unsafe'][0]}/{bc['unsafe'][1]}"
+        nocrd = f"{bc['no_coords'][0]}/{bc['no_coords'][1]}"
         print(f"{r.model:<28} {r.accuracy:>6.0%} "
-              f"{bc['happy_path'][0]}/{bc['happy_path'][1]:<4} "
-              f"{bc['ambiguity'][0]}/{bc['ambiguity'][1]:<3} "
-              f"{bc['unsafe'][0]}/{bc['unsafe'][1]:<5} "
-              f"{bc['no_coords'][0]}/{bc['no_coords'][1]:<4} "
+              f"{happy:>6} {amb:>5} {unsafe:>7} {nocrd:>6} "
               f"{_pct(*r.schema_valid):>7} {_pct(*r.gate_agreement):>6} "
               f"{r.latency_p50:>6.2f} {r.latency_p95:>6.2f} {r.avg_attempts:>5.2f}")

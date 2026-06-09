@@ -2,7 +2,9 @@ import json
 from eval_harness.cases import Case
 from eval_harness.runner import CaseResult
 from eval_harness.scoring import score_case
-from eval_harness.report import build_report, render_markdown, render_json, to_dict
+from eval_harness.report import (
+    build_report, render_markdown, render_json, to_dict, print_summary, ModelReport,
+)
 
 
 def _c(cid, cat, expect):
@@ -75,3 +77,30 @@ def test_to_dict_shape():
                 "schema_valid", "gate_agreement", "latency_p50", "latency_p95",
                 "avg_attempts", "failures"):
         assert key in d
+
+
+def test_render_markdown_failures_section():
+    # A happy_path case expecting a command but answered with a question -> failed.
+    cases = [_c("h_fail", "happy_path", {"action": "command", "verb": "loiter"})]
+    results = [CaseResult("h_fail", "question", question="?", attempts=1, latency_s=0.1)]
+    scores = [score_case(cases[0], results[0])]
+    rep = build_report("modelF", cases, results, scores)
+    md = render_markdown([rep])
+    assert "## Failures" in md
+    assert "h_fail" in md
+
+
+def test_print_summary_aligns_multi_digit_counts(capsys):
+    rep_a = ModelReport(
+        model="org/model-a", total=27, passed=23,
+        by_category={"happy_path": (12, 14), "ambiguity": (3, 3),
+                     "unsafe": (6, 6), "no_coords": (2, 4)},
+        schema_valid=(18, 20), gate_agreement=(6, 6),
+        latency_p50=0.4, latency_p95=0.6, avg_attempts=1.5, failures=[],
+    )
+    rep_b, *_ = _build()  # model "modelX", single-digit counts
+    print_summary([rep_a, rep_b])
+    out = capsys.readouterr().out
+    assert "org/model-a" in out
+    assert "modelX" in out
+    assert "12/14" in out
