@@ -92,3 +92,33 @@ async def test_counting_provider_tracks_attempts_and_latency():
     await c.complete("s", "u")
     assert c.attempts == 2
     assert c.total_latency_s >= 0.0
+
+
+from eval_harness.runner import run_suite
+
+
+class ConstProvider:
+    def __init__(self, reply):
+        self.reply = reply
+        self.calls = 0
+    async def complete(self, system, user):
+        self.calls += 1
+        return self.reply
+    def stream(self, system, user):
+        raise NotImplementedError
+
+
+@pytest.mark.asyncio
+async def test_run_suite_aligns_results_per_model():
+    cmd = '{"action":"command","command":{"verb":"loiter"}}'
+    cases = [
+        _case(category="happy_path", expect={"action": "command", "verb": "loiter"}),
+        _case(category="happy_path", expect={"action": "command", "verb": "loiter"}),
+    ]
+    cases[1].id = "t2"
+    named = [("modelA", ConstProvider(cmd)), ("modelB", ConstProvider(cmd))]
+    out = await run_suite(named, cases)
+    assert set(out) == {"modelA", "modelB"}
+    assert len(out["modelA"]) == 2
+    assert out["modelA"][0].case_id == "t" and out["modelA"][1].case_id == "t2"
+    assert all(r.proposal_kind == "command" for r in out["modelB"])

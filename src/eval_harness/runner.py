@@ -84,3 +84,12 @@ async def run_case(provider, case: Case) -> CaseResult:
         res.error_reason = proposal.reason
         res.say = getattr(proposal, "say", "")
     return res
+
+
+async def run_suite(named_providers, cases) -> dict:
+    """Run every case against each (name, provider). Returns name -> list[CaseResult]
+    aligned with `cases` order."""
+    out: dict = {}
+    for name, provider in named_providers:
+        out[name] = [await run_case(provider, case) for case in cases]
+    return out
