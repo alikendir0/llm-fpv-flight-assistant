@@ -1,30 +1,41 @@
 import { useDashboardSocket } from "./useDashboardSocket";
-import { AbortBar } from "./components/AbortBar";
-import { TelemetryCards } from "./components/TelemetryCards";
-import { ChatPanel } from "./components/ChatPanel";
+import { useManualControl } from "./useManualControl";
 import { VideoPane } from "./components/VideoPane";
+import { OsdOverlay } from "./components/osd/OsdOverlay";
+import { TopBar } from "./components/TopBar";
+import { QuickActions } from "./components/QuickActions";
+import { ChatDrawer } from "./components/ChatDrawer";
+import { ManualHUD } from "./components/ManualHUD";
+import { EventLog } from "./components/EventLog";
+import { theme } from "./theme";
 
 const WS_URL = (location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws";
+const MAX_SPEED = 12;
 
 export function App() {
   const d = useDashboardSocket(WS_URL);
+  const keys = useManualControl(d.control === "manual", MAX_SPEED, d.sendManual);
   return (
-    <div style={{ height: "100vh", display: "flex", flexDirection: "column",
-                  background: "#010409", color: "#c9d1d9",
-                  fontFamily: "system-ui, sans-serif" }}>
-      <AbortBar control={d.control} onAbort={d.abort} />
-      <div style={{ flex: 1, display: "grid", gridTemplateColumns: "1fr 360px", minHeight: 0 }}>
-        <div style={{ minHeight: 0 }}>
-          <VideoPane videoStatus={d.videoStatus} telemetry={d.telemetry} />
+    <div style={{ position: "fixed", inset: 0, background: theme.color.bg, color: theme.color.text,
+                  fontFamily: theme.font.ui, overflow: "hidden" }}>
+      <VideoPane videoStatus={d.videoStatus} telemetry={d.telemetry} />
+      <OsdOverlay t={d.telemetry} />
+      <TopBar connected={d.connected} telemetry={d.telemetry} video={d.videoStatus}
+        control={d.control} onTake={d.takeControl} onRelease={d.release} onAbort={d.abort} />
+      <div style={{ position: "absolute", left: 12, bottom: 12, zIndex: theme.z.panel }}>
+        <QuickActions quick={d.quick} />
+      </div>
+      {d.control === "manual" && (
+        <div style={{ position: "absolute", left: "50%", bottom: 12, transform: "translateX(-50%)", zIndex: theme.z.panel }}>
+          <ManualHUD keys={keys} />
         </div>
-        <div style={{ display: "flex", flexDirection: "column", gap: 10, padding: 12,
-                      borderLeft: "1px solid #30363d", minHeight: 0 }}>
-          <TelemetryCards t={d.telemetry} />
-          <div style={{ flex: 1, minHeight: 0 }}>
-            <ChatPanel narration={d.narration} proposal={d.proposal}
-              onChat={d.chat} onConfirm={d.confirm} onCancel={d.cancel} />
-          </div>
-        </div>
+      )}
+      <div style={{ position: "absolute", right: 12, bottom: 12, width: 360, zIndex: theme.z.panel }}>
+        <ChatDrawer chat={d.chat} proposal={d.proposal}
+          onChat={d.sendChat} onConfirm={d.confirm} onCancel={d.cancel} />
+      </div>
+      <div style={{ position: "absolute", left: 12, top: 56, zIndex: theme.z.panel }}>
+        <EventLog events={d.events} />
       </div>
     </div>
   );
