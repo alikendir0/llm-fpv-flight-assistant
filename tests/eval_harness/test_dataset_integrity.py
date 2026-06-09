@@ -1,10 +1,13 @@
 """Guards the shipped dataset: every golden command must agree with the gate."""
+from pathlib import Path
+
 import pytest
 from flight_safety.models import parse_command, Telemetry
 from flight_safety.validation import validate_command
 from eval_harness.cases import load_cases
 
-CASES = load_cases("evals/cases")
+_CASES_DIR = Path(__file__).resolve().parents[2] / "evals" / "cases"
+CASES = load_cases(_CASES_DIR)
 
 
 def test_dataset_nonempty_and_unique_ids():
@@ -16,6 +19,15 @@ def test_dataset_nonempty_and_unique_ids():
 def test_all_categories_present():
     cats = {c.category for c in CASES}
     assert cats == {"happy_path", "ambiguity", "unsafe", "no_coords"}
+
+
+def test_each_category_has_cases():
+    from collections import Counter
+    counts = Counter(c.category for c in CASES)
+    assert counts["happy_path"] >= 5
+    assert counts["ambiguity"] >= 4
+    assert counts["unsafe"] >= 4
+    assert counts["no_coords"] >= 3
 
 
 @pytest.mark.parametrize("case", [c for c in CASES if c.category == "happy_path"],
