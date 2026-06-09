@@ -34,3 +34,6 @@ flight_logs/
 
 # Brainstorming visual-companion scratch
 .superpowers/
+
+# Eval harness run outputs (regenerate on demand)
+evals/results/
