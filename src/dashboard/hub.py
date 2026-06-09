@@ -2,51 +2,75 @@ from assistant.command_gen import CommandProposal, QuestionProposal, ErrorPropos
 
 
 class DashboardHub:
-    """Translates browser messages into Agent calls and back into UI frames.
+    """Translate browser messages into Agent/SafetyClient calls; emit UI frames.
 
-    Pure orchestration: returns lists of dicts to broadcast; holds no transport.
+    `emit` is an async callback (one frame at a time) provided by the transport.
+    Owns the authoritative control_state.
     """
 
-    def __init__(self, agent) -> None:
+    def __init__(self, agent, client) -> None:
         self._agent = agent
+        self._client = client
         self._pending: dict | None = None
+        self.control = "assistant"
 
-    async def handle_chat(self, nl: str) -> list[dict]:
-        proposal = await self._agent.propose(nl)
+    async def handle_chat(self, nl: str, emit) -> None:
+        await emit({"type": "chat_start"})
+        async def on_delta(kind, text):
+            await emit({"type": "chat_delta", "kind": kind, "text": text})
+        proposal = await self._agent.propose_stream(nl, on_delta)
+        await emit({"type": "chat_end"})
+        await self._present(proposal, emit)
+
+    async def _present(self, proposal, emit) -> None:
         if isinstance(proposal, CommandProposal):
-            # last-proposal-wins: a new command proposal replaces any un-confirmed pending one.
             self._pending = proposal.command
-            return [{"type": "proposal", "command": proposal.command}]
-        if isinstance(proposal, QuestionProposal):
-            return [{"type": "narration", "text": proposal.question}]
-        if isinstance(proposal, ErrorProposal):
-            return [{"type": "narration", "text": f"Could not act: {proposal.reason}"}]
-        return [{"type": "narration", "text": "Unrecognized request."}]
+            await emit({"type": "proposal", "command": proposal.command, "say": proposal.say})
+        elif isinstance(proposal, QuestionProposal):
+            await emit({"type": "narration", "text": proposal.say or proposal.question})
+        elif isinstance(proposal, ErrorProposal):
+            await emit({"type": "narration", "text": f"Could not act: {proposal.reason}"})
 
-    async def handle_confirm(self) -> list[dict]:
+    async def handle_quick(self, verb: str, args: dict, emit) -> None:
+        self._pending = {"verb": verb, **(args or {})}
+        await emit({"type": "proposal", "command": self._pending,
+                    "say": f"Quick action: {verb}"})
+
+    async def handle_confirm(self, emit) -> None:
         if self._pending is None:
-            return [{"type": "narration", "text": "Nothing to confirm."}]
+            await emit({"type": "narration", "text": "Nothing to confirm."}); return
         cmd, self._pending = self._pending, None
         result = await self._agent.execute(cmd)
-        frames = [{"type": "result", **result},
-                  {"type": "narration", "text": _narrate(result)}]
-        if result.get("status") == "executed":
-            # takeover hands the vehicle to the assistant (OFFBOARD); handback returns it.
-            if cmd.get("verb") == "takeover":
-                frames.append({"type": "control_state", "who": "assistant"})
-            elif cmd.get("verb") == "handback":
-                frames.append({"type": "control_state", "who": "manual"})
-        return frames
+        await emit({"type": "result", **result})
+        await emit({"type": "narration", "text": _narrate(result)})
 
-    async def handle_cancel(self) -> list[dict]:
+    async def handle_cancel(self, emit) -> None:
         self._pending = None
-        return [{"type": "narration", "text": "Command cancelled."}]
+        await emit({"type": "narration", "text": "Command cancelled."})
 
-    async def handle_abort(self) -> list[dict]:
+    async def handle_take_control(self, emit) -> None:
+        result = await self._client.takeover()
+        if result.get("status") == "executed":
+            self.control = "manual"
+            await emit({"type": "control_state", "who": "manual"})
+            await emit({"type": "narration", "text": "You have manual control."})
+        else:
+            await emit({"type": "narration",
+                        "text": f"Could not take control: {result.get('reason', 'unavailable')}"})
+
+    async def handle_release_control(self, emit) -> None:
+        result = await self._client.handback()
+        self.control = "assistant"
+        await emit({"type": "control_state", "who": "assistant"})
+        await emit({"type": "narration", "text": "Control returned to assistant."})
+
+    async def handle_abort(self, emit) -> None:
         result = await self._agent.abort()
-        return [{"type": "result", **result},
-                {"type": "control_state", "who": "manual"},
-                {"type": "narration", "text": "ABORT — control returned to pilot."}]
+        self._pending = None
+        self.control = "assistant"
+        await emit({"type": "result", **result})
+        await emit({"type": "control_state", "who": "assistant"})
+        await emit({"type": "narration", "text": "ABORT — control returned to pilot."})
 
 
 def _narrate(result: dict) -> str:

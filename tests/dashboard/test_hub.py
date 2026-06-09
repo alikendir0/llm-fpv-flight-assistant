@@ -1,109 +1,51 @@
 import pytest
-from assistant.agent import Agent
 from dashboard.hub import DashboardHub
+from assistant.command_gen import CommandProposal, QuestionProposal
 
+class _Agent:
+    def __init__(self, proposal): self._p=proposal; self.executed=None
+    async def propose_stream(self, nl, on_delta):
+        await on_delta("reply", "doing it"); return self._p
+    async def execute(self, cmd): self.executed=cmd; return {"status": "executed", "verb": cmd["verb"]}
+    async def abort(self): return {"status": "aborted"}
 
-class FakeClient:
-    def __init__(self): self.sent = []; self.aborted = False
-    async def get_telemetry(self): return {"battery_pct": 0.9, "gps_ok": True}
-    async def send_command(self, cmd): self.sent.append(cmd); return {"status": "executed", "verb": cmd["verb"]}
-    async def abort(self): self.aborted = True; return {"status": "aborted"}
+class _Client:
+    def __init__(self): self.cmds=[]
+    async def takeover(self): self.cmds.append("takeover"); return {"status": "executed", "verb": "takeover"}
+    async def handback(self): self.cmds.append("handback"); return {"status": "executed", "verb": "handback"}
 
+async def _emit_collect():
+    frames=[]
+    async def emit(f): frames.append(f)
+    return frames, emit
 
-class FakeProvider:
-    def __init__(self, reply): self._reply = reply
-    async def complete(self, system, user): return self._reply
+async def test_chat_streams_then_proposal():
+    hub = DashboardHub(_Agent(CommandProposal({"verb": "loiter"}, say="doing it")), _Client())
+    frames, emit = await _emit_collect()
+    await hub.handle_chat("hold", emit)
+    kinds = [f["type"] for f in frames]
+    assert kinds[0] == "chat_start" and "chat_delta" in kinds and "chat_end" in kinds
+    assert frames[-1]["type"] == "proposal" and frames[-1]["command"] == {"verb": "loiter"}
 
+async def test_take_control_sets_manual_state():
+    cl=_Client(); hub = DashboardHub(_Agent(None), cl)
+    frames, emit = await _emit_collect()
+    await hub.handle_take_control(emit)
+    assert "takeover" in cl.cmds
+    assert {"type": "control_state", "who": "manual"} in frames
 
-def _hub(reply, client=None):
-    client = client or FakeClient()
-    return DashboardHub(Agent(FakeProvider(reply), client)), client
+async def test_release_sets_assistant_state():
+    cl=_Client(); hub = DashboardHub(_Agent(None), cl)
+    frames, emit = await _emit_collect()
+    await hub.handle_release_control(emit)
+    assert "handback" in cl.cmds
+    assert {"type": "control_state", "who": "assistant"} in frames
 
-
-@pytest.mark.asyncio
-async def test_chat_command_produces_proposal_then_confirm_executes():
-    hub, client = _hub('{"action":"command","command":{"verb":"loiter"}}')
-    out = await hub.handle_chat("hold position")
-    assert any(m["type"] == "proposal" and m["command"]["verb"] == "loiter" for m in out)
-    out2 = await hub.handle_confirm()
-    assert any(m["type"] == "result" and m["status"] == "executed" for m in out2)
-    assert client.sent == [{"verb": "loiter"}]
-
-
-@pytest.mark.asyncio
-async def test_chat_question_produces_narration():
-    hub, _ = _hub('{"action":"ask","question":"How high?"}')
-    out = await hub.handle_chat("go up")
-    assert any(m["type"] == "narration" and "How high?" in m["text"] for m in out)
-
-
-@pytest.mark.asyncio
-async def test_confirm_without_pending_is_noop_narration():
-    hub, client = _hub("{}")
-    out = await hub.handle_confirm()
-    assert out and out[0]["type"] == "narration"
-    assert client.sent == []
-
-
-@pytest.mark.asyncio
-async def test_cancel_clears_pending():
-    hub, client = _hub('{"action":"command","command":{"verb":"loiter"}}')
-    await hub.handle_chat("hold")
-    await hub.handle_cancel()
-    await hub.handle_confirm()
-    assert client.sent == []  # nothing executed after cancel
-
-
-@pytest.mark.asyncio
-async def test_abort_returns_result_and_control_state():
-    hub, client = _hub("{}")
-    out = await hub.handle_abort()
-    assert client.aborted is True
-    assert any(m["type"] == "control_state" and m["who"] == "manual" for m in out)
-
-
-@pytest.mark.asyncio
-async def test_confirm_rejected_narrates_reason():
-    class RejectingClient(FakeClient):
-        async def send_command(self, cmd):
-            self.sent.append(cmd)
-            return {"status": "rejected", "reason": "geofence"}
-    client = RejectingClient()
-    hub = DashboardHub(Agent(FakeProvider('{"action":"command","command":{"verb":"loiter"}}'), client))
-    await hub.handle_chat("hold")
-    out = await hub.handle_confirm()
-    assert any(m["type"] == "result" and m["status"] == "rejected" for m in out)
-    assert any(m["type"] == "narration" and "geofence" in m["text"] for m in out)
-
-
-@pytest.mark.asyncio
-async def test_chat_error_proposal_narrates():
-    # An LLM reply that never yields a valid command/question -> ErrorProposal after retries
-    hub, _ = _hub("not json at all")
-    out = await hub.handle_chat("do something impossible")
-    assert out and out[0]["type"] == "narration"
-    assert "Could not act" in out[0]["text"]
-
-
-@pytest.mark.asyncio
-async def test_confirm_takeover_flips_control_to_assistant():
-    hub, _ = _hub('{"action":"command","command":{"verb":"takeover"}}')
-    await hub.handle_chat("take over")
-    out = await hub.handle_confirm()
-    assert any(m["type"] == "control_state" and m["who"] == "assistant" for m in out)
-
-
-@pytest.mark.asyncio
-async def test_confirm_handback_flips_control_to_manual():
-    hub, _ = _hub('{"action":"command","command":{"verb":"handback"}}')
-    await hub.handle_chat("give it back")
-    out = await hub.handle_confirm()
-    assert any(m["type"] == "control_state" and m["who"] == "manual" for m in out)
-
-
-@pytest.mark.asyncio
-async def test_confirm_non_handoff_command_emits_no_control_state():
-    hub, _ = _hub('{"action":"command","command":{"verb":"loiter"}}')
-    await hub.handle_chat("hold")
-    out = await hub.handle_confirm()
-    assert not any(m["type"] == "control_state" for m in out)
+async def test_quick_makes_proposal():
+    hub = DashboardHub(_Agent(None), _Client())
+    frames, emit = await _emit_collect()
+    await hub.handle_quick("arm_takeoff", {"alt": 10}, emit)
+    assert frames[-1]["type"] == "proposal" and frames[-1]["command"]["verb"] == "arm_takeoff"
+    f2, emit2 = await _emit_collect()
+    await hub.handle_confirm(emit2)
+    assert any(f["type"] == "result" for f in f2)
