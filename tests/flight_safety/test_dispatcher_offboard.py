@@ -29,3 +29,15 @@ async def test_handback_stops_stream():
     await d.takeover(); await d.handback()
     n = len(b.vels); await asyncio.sleep(0.05)
     assert len(b.vels) == n  # no more setpoints after handback
+
+async def test_takeover_refused_when_not_airborne():
+    class _Grounded(_Bridge):
+        async def read_telemetry(self):
+            from flight_safety.models import Telemetry
+            return Telemetry(lat=47.0, lon=8.0, alt_m=0.0, speed_ms=0.0, battery_pct=1.0,
+                             flight_mode="HOLD", armed=False, gps_ok=True, ekf_ok=True, yaw=0.0)
+    b = _Grounded(); d = Dispatcher(b, Limits(), [])
+    with pytest.raises(Exception):
+        await d.takeover()
+    assert d._offboard is False
+    assert b.took is False   # bridge.takeover() never called

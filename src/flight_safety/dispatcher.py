@@ -96,6 +96,9 @@ class Dispatcher:
         return self._setpoint
 
     async def takeover(self) -> None:
+        tlm = await self._bridge.read_telemetry()
+        if not (tlm.armed and tlm.alt_m > 1.0):
+            raise RuntimeError("take off first (must be armed and airborne)")
         await self._bridge.takeover()
         self._offboard = True
         self._setpoint = (0.0, 0.0, 0.0, 0.0)

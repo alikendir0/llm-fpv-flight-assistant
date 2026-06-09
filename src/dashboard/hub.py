@@ -60,9 +60,13 @@ class DashboardHub:
 
     async def handle_release_control(self, emit) -> None:
         result = await self._client.handback()
-        self.control = "assistant"
-        await emit({"type": "control_state", "who": "assistant"})
-        await emit({"type": "narration", "text": "Control returned to assistant."})
+        if result.get("status") == "executed":
+            self.control = "assistant"
+            await emit({"type": "control_state", "who": "assistant"})
+            await emit({"type": "narration", "text": "Control returned to assistant."})
+        else:
+            await emit({"type": "narration",
+                        "text": f"Could not release control: {result.get('reason', 'unavailable')}"})
 
     async def handle_abort(self, emit) -> None:
         result = await self._agent.abort()

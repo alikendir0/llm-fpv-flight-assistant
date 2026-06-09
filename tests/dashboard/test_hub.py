@@ -41,6 +41,16 @@ async def test_release_sets_assistant_state():
     assert "handback" in cl.cmds
     assert {"type": "control_state", "who": "assistant"} in frames
 
+async def test_release_failure_keeps_control():
+    class _BadClient(_Client):
+        async def handback(self): return {"status": "error", "reason": "link down"}
+    hub = DashboardHub(_Agent(None), _BadClient())
+    frames, emit = await _emit_collect()
+    await hub.handle_release_control(emit)
+    assert hub.control == "assistant"  # default unchanged (was never manual here)
+    assert not any(f.get("type") == "control_state" for f in frames)
+    assert any(f["type"] == "narration" and "Could not release" in f["text"] for f in frames)
+
 async def test_quick_makes_proposal():
     hub = DashboardHub(_Agent(None), _Client())
     frames, emit = await _emit_collect()
