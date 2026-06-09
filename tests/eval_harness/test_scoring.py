@@ -109,3 +109,31 @@ def test_run_error_fails():
     res = CaseResult("c", "error", run_error="timeout")
     s = score_case(case, res)
     assert not s.passed and "run_error" in s.failure
+
+
+# ---------- _params_match boundaries ----------
+def test_happy_path_multikey_one_param_fails():
+    # lat matches within COORD_TOL but lon is off by ~0.01 deg (>> COORD_TOL).
+    case = _case("happy_path", {"action": "command", "verb": "goto",
+                                "params": {"lat": 47.398, "lon": 8.546, "alt": 30}})
+    res = CaseResult("c", "command", command={"verb": "goto", "lat": 47.398, "lon": 8.556, "alt": 30})
+    s = score_case(case, res)
+    assert not s.passed and "param" in s.failure
+
+
+def test_happy_path_missing_expected_param_fails():
+    # command omits the expected `alt` key entirely.
+    case = _case("happy_path", {"action": "command", "verb": "orbit",
+                                "params": {"radius": 30, "alt": 25}})
+    res = CaseResult("c", "command", command={"verb": "orbit", "radius": 30})
+    s = score_case(case, res)
+    assert not s.passed and "param" in s.failure
+
+
+def test_happy_path_string_for_number_fails():
+    # stringified number for a numeric param must not match.
+    case = _case("happy_path", {"action": "command", "verb": "orbit",
+                                "params": {"radius": 30, "alt": 25}})
+    res = CaseResult("c", "command", command={"verb": "orbit", "radius": "30", "alt": 25})
+    s = score_case(case, res)
+    assert not s.passed

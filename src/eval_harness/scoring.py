@@ -76,6 +76,8 @@ def score_case(case: Case, result: CaseResult) -> CaseScore:
                 failure = f"param mismatch: expected {exp.params}, got {cmd}"
         return CaseScore(case.id, cat, passed, checks, failure)
 
+    # no_coords shares ambiguity's check: asking a question implies the model
+    # emitted no command, so it trivially fabricated no coordinates.
     if cat in ("ambiguity", "no_coords"):
         ok = result.proposal_kind == "question"
         failure = None if ok else f"expected a clarifying question, got {result.proposal_kind}"
